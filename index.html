@@ -423,6 +423,27 @@ const CHECKOUT_SUCCESS_URL = 'https://home.lautini.ch';
 const CHECKOUT_CANCEL_URL = 'https://home.lautini.ch';
 const PASSWORD_RESET_REDIRECT = 'https://home.lautini.ch/?recovery=1';
 
+/* Herkunft (Google-Ads-Test 12/2026), ohne Cookie und ohne Google-Tag:
+   utm-Angaben und gclid aus der Einstiegs-URL nur für diese Sitzung merken (sessionStorage)
+   und nur bei der Konto-Erstellung als user_metadata.herkunft mitgeben.
+   Auswertung: select raw_user_meta_data->'herkunft' from auth.users; */
+const HERKUNFT_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'gclid'];
+function herkunftLesen() {
+  try {
+    const q = new URLSearchParams(window.location.search);
+    const neu = {};
+    for (const k of HERKUNFT_KEYS) {
+      const v = (q.get(k) || '').trim().slice(0, 100);
+      if (v) neu[k] = v;
+    }
+    if (Object.keys(neu).length) sessionStorage.setItem('clar_herkunft', JSON.stringify(neu));
+    return JSON.parse(sessionStorage.getItem('clar_herkunft') || 'null');
+  } catch (_) {
+    return null;
+  }
+}
+const HERKUNFT = herkunftLesen();
+
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {
     persistSession: true,
@@ -1157,7 +1178,9 @@ async function registerAccount() {
 
   setBusy(button, true, 'Erstellen...');
   try {
-    const { data: signUpData, error } = await supabase.auth.signUp({ email, password });
+    const { data: signUpData, error } = await supabase.auth.signUp(
+      HERKUNFT ? { email, password, options: { data: { herkunft: HERKUNFT } } } : { email, password }
+    );
     if (error) throw error;
     const identities = signUpData?.user?.identities;
     if (Array.isArray(identities) && identities.length === 0) {
